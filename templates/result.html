@@ -1,13 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Result | Heart Disease Prediction{% endblock %}
 {% block content %}
-<h1>Prediction Result</h1>
+{% set hr = values.get('thalach', 72)|float %}
+{% set clamped_hr = 45 if hr < 45 else (190 if hr > 190 else hr) %}
+{% set beat_sec = (60.0 / clamped_hr)|round(2) %}
+{% set ecg_sec = (beat_sec * 2.5)|round(2) %}
 
-<section class="result risk-{{ result.risk|lower }}">
-  <div class="risk-badge">{{ result.risk }} risk</div>
-  <p class="verdict">{{ result.label }}</p>
-  <p>Model probability score: <strong>{{ result.percent }}%</strong></p>
-  <div class="bar"><div class="bar-fill" style="width: {{ result.percent }}%"></div></div>
+<div class="page-header">
+  <h1>Prediction Result</h1>
+  <p class="muted">Estimated model output based on the 13 provided clinical attributes.</p>
+</div>
+
+<section class="result result-cardio risk-{{ result.risk|lower }}"
+         data-hr="{{ hr|round(0)|int }}"
+         data-beat-sec="{{ beat_sec }}"
+         data-ecg-sec="{{ ecg_sec }}"
+         style="--beat-duration: {{ beat_sec }}s; --ecg-duration: {{ ecg_sec }}s;">
+  <div class="result-main">
+    <div class="result-top">
+      <div>
+        <span class="risk-badge">{{ result.risk }} risk</span>
+        <p class="verdict">{{ result.label }}</p>
+      </div>
+      <div class="score-readout">{{ result.percent }}%</div>
+    </div>
+    <div class="bar" aria-label="Risk probability bar">
+      <div class="bar-fill" style="width: {{ result.percent }}%"></div>
+    </div>
+  </div>
+
+  <div class="result-pulse-card" aria-hidden="true">
+    <div class="heart-pulse-wrap compact-pulse">
+      <div class="heart-halo"></div>
+      <svg class="heart-svg" viewBox="0 0 120 110" width="84" height="78">
+        <path
+          d="M60 98 C60 98 12 65 12 33 C12 17 24 6 39 6 C49 6 56 12 60 19 C64 12 71 6 81 6 C96 6 108 17 108 33 C108 65 60 98 60 98 Z"
+          fill="currentColor"
+        />
+      </svg>
+    </div>
+    <div class="pulse-caption">
+      <strong id="result-bpm-label">{{ hr|round(0)|int }} BPM</strong>
+      <span class="muted">Max HR reference</span>
+    </div>
+    <button type="button" class="btn btn-light btn-sm" id="toggle-result-pace" aria-pressed="false">
+      Compare 72 BPM
+    </button>
+  </div>
 </section>
 
 <p class="note">{{ disclaimer }}</p>
@@ -21,39 +60,121 @@
   <a class="btn btn-light" href="{{ url_for('history_page') }}">View history</a>
 </form>
 
-{% if factors %}
-<h2>Why this result?</h2>
-<p class="muted">Each bar shows how much that value changed the risk score compared with a typical patient
-  (approximate, based on what-if testing of the model).</p>
-<ul class="factors">
-  {% for f in factors %}
-  <li>
-    <div class="factor-head">
-      <span>{{ f.label }}: <strong>{{ f.value }}</strong></span>
-      <span class="{{ 'up' if f.effect > 0 else 'down' }}">{{ '+' if f.effect > 0 else '' }}{{ f.effect }} pts</span>
+<section class="card whatif-card" id="whatif-panel">
+  <div class="whatif-head">
+    <div>
+      <h2 style="margin:0;">What-if risk simulator</h2>
+      <p class="muted" style="margin:0.2rem 0 0;">
+        Adjust key inputs to see how the model's estimated score shifts from your original run
+        (<strong id="whatif-base-score">{{ result.percent }}%</strong>).
+      </p>
     </div>
-    <div class="factor-bar"><div class="{{ 'fill-up' if f.effect > 0 else 'fill-down' }}"
-         style="width: {{ (f.effect|abs / factor_max * 100)|round(0) }}%"></div></div>
-  </li>
-  {% endfor %}
-</ul>
-<p class="legend"><span class="dot up-dot"></span> raises risk &nbsp; <span class="dot down-dot"></span> lowers risk</p>
-{% endif %}
+    <div class="whatif-readout" id="whatif-readout">
+      <span class="risk-badge small risk-{{ result.risk|lower }}" id="whatif-badge">{{ result.risk }}</span>
+      <strong id="whatif-score">{{ result.percent }}%</strong>
+      <span class="muted" id="whatif-delta">(0.0 pts vs original)</span>
+    </div>
+  </div>
 
-<h2>Health tips for you</h2>
-<ul class="tips">
-  {% for tip in tips.personal %}<li>{{ tip }}</li>{% endfor %}
-</ul>
-<h3>General heart-healthy habits</h3>
-<ul class="tips">
-  {% for tip in tips.general %}<li>{{ tip }}</li>{% endfor %}
-</ul>
-<div class="alert">{{ tips.emergency }}</div>
+  <form id="whatif-form" class="form-grid whatif-grid">
+    {% for name, value in values.items() %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+
+    {% set sim_keys = ['trestbps', 'chol', 'thalach', 'oldpeak'] %}
+    {% for f in fields if f.name in sim_keys %}
+    <div class="field">
+      <label for="sim_{{ f.name }}">
+        <span>{{ f.label }}</span>
+        {% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}
+      </label>
+      <input id="sim_{{ f.name }}"
+             data-sim-field="{{ f.name }}"
+             type="number"
+             min="{{ f.min }}"
+             max="{{ f.max }}"
+             step="{{ f.step }}"
+             value="{{ values[f.name] }}">
+      <small class="hint">Range: {{ f.min }} – {{ f.max }}</small>
+    </div>
+    {% endfor %}
+
+    <div class="actions">
+      <button type="submit" class="btn btn-sm" id="whatif-submit">Simulate change</button>
+      <button type="button" class="btn btn-light btn-sm" id="whatif-reset">Reset to original</button>
+    </div>
+  </form>
+  <p class="error" id="whatif-error" role="alert" hidden></p>
+</section>
+
+<div class="grid2">
+  {% if factors %}
+  <section class="card">
+    <h2 style="margin-top:0;">Why this result?</h2>
+    <p class="muted">Approximate change in risk score when replacing each value with a typical reference value.</p>
+    <ul class="factors">
+      {% for f in factors %}
+      <li>
+        <div class="factor-head">
+          <span>{{ f.label }}: <strong>{{ f.value }}</strong></span>
+          <span class="{{ 'up' if f.effect > 0 else 'down' }}">{{ '+' if f.effect > 0 else '' }}{{ f.effect }} pts</span>
+        </div>
+        <div class="factor-bar">
+          <div class="{{ 'fill-up' if f.effect > 0 else 'fill-down' }}"
+               style="width: {{ (f.effect|abs / factor_max * 100)|round(0) }}%"></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="legend">
+      <span class="dot up-dot"></span> raises risk &nbsp;
+      <span class="dot down-dot"></span> lowers risk
+    </p>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2 style="margin-top:0;">Health tips &amp; guidance</h2>
+    <ul class="tips">
+      {% for tip in tips.personal %}<li>{{ tip }}</li>{% endfor %}
+    </ul>
+    <h3>General heart-healthy habits</h3>
+    <ul class="tips">
+      {% for tip in tips.general %}<li>{{ tip }}</li>{% endfor %}
+    </ul>
+    <div class="alert" role="alert">{{ tips.emergency }}</div>
+
+    {% if guidance %}
+    <div class="guidance-card" aria-label="Educational discussion points">
+      <div class="guidance-header">
+        <h3>Discussion Points &amp; Factor Context</h3>
+        {% if guidance.source == "ai" %}
+          <span class="badge">AI-assisted notes (educational)</span>
+        {% else %}
+          <span class="badge">Rule-based notes</span>
+        {% endif %}
+      </div>
+
+      <ul class="guidance-list">
+        {% for item in guidance.points %}
+          <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+
+      <p class="note">
+        Educational summary only—ML probabilities and AI notes are not medical diagnoses.
+      </p>
+    </div>
+    {% endif %}
+  </section>
+</div>
 
 <h2>Details you entered</h2>
-<ul class="summary">
-  {% for label, value in summary %}
-  <li><span>{{ label }}</span><strong>{{ value }}</strong></li>
-  {% endfor %}
-</ul>
+<div class="card">
+  <ul class="summary">
+    {% for label, value in summary %}
+    <li><span>{{ label }}</span><strong>{{ value }}</strong></li>
+    {% endfor %}
+  </ul>
+</div>
 {% endblock %}

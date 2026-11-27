@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}History | Heart Disease Prediction{% endblock %}
 {% block content %}
-<h1>Prediction History</h1>
-<p class="muted">Every prediction made on this site is stored here (inputs and result only, no names).</p>
+<div class="page-header">
+  <h1>Prediction History</h1>
+  <p class="muted">Saved predictions from this app (inputs and risk score only—no personal identifiers).</p>
+</div>
 
 {% if not stats or stats.total == 0 %}
-<div class="note">No predictions yet. <a href="{{ url_for('predict_page') }}">Make one</a> and it will appear here.</div>
+<div class="note">No predictions recorded yet. <a href="{{ url_for('predict_page') }}">Run a prediction</a> to start building history.</div>
 {% else %}
 <section class="cards stats">
   <div class="card"><h3>{{ stats.total }}</h3><p>Total predictions</p></div>
@@ -14,26 +16,78 @@
 </section>
 
 <div class="grid2">
-  <div><h2>Risk levels</h2><div class="chart-box small"><canvas id="riskChart"></canvas></div></div>
-  <div><h2>Recent risk scores</h2><div class="chart-box small"><canvas id="trendChart"></canvas></div></div>
+  <div class="card">
+    <h2 style="margin-top:0;">Risk levels</h2>
+    <div class="chart-box small"><canvas id="riskChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0;">Recent risk scores</h2>
+    <div class="chart-box small"><canvas id="trendChart"></canvas></div>
+  </div>
 </div>
 
 <h2>Latest predictions</h2>
+<div class="toolbar">
+  <div class="toolbar-group">
+    <span class="toolbar-label">Risk:</span>
+    <button type="button" class="btn btn-light btn-sm active" data-risk-filter="ALL">All</button>
+    <button type="button" class="btn btn-light btn-sm" data-risk-filter="Low">Low</button>
+    <button type="button" class="btn btn-light btn-sm" data-risk-filter="Moderate">Moderate</button>
+    <button type="button" class="btn btn-light btn-sm" data-risk-filter="High">High</button>
+  </div>
+
+  <div class="toolbar-group">
+    <span class="toolbar-label">Source:</span>
+    <button type="button" class="btn btn-light btn-sm active" data-source-filter="ALL">All</button>
+    <button type="button" class="btn btn-light btn-sm" data-source-filter="web">Web</button>
+    <button type="button" class="btn btn-light btn-sm" data-source-filter="api">API</button>
+  </div>
+
+  <button type="button" class="btn btn-light btn-sm" id="export-csv-btn">Export CSV</button>
+</div>
+
 <ul class="history">
   {% for row in rows %}
-  <li>
-    <span class="risk-badge small risk-{{ row.risk|lower }}-bg">{{ row.risk }}</span>
-    <strong>{{ row.percent }}%</strong>
-    <span>{{ row.summary }}</span>
-    <span class="muted">{{ row.created_at }} UTC &middot; {{ row.source }}</span>
+  <li data-risk="{{ row.risk }}"
+      data-source="{{ row.source }}"
+      data-percent="{{ row.percent }}"
+      data-summary="{{ row.summary }}"
+      data-created="{{ row.created_at }}">
+    <div class="history-row-top">
+      <div class="history-main">
+        <span class="risk-badge small risk-{{ row.risk|lower }}-bg">{{ row.risk }}</span>
+        <strong>{{ row.percent }}%</strong>
+        <span>{{ row.summary }}</span>
+      </div>
+      <div class="history-actions">
+        <span class="history-meta">{{ row.created_at }} UTC &middot; {{ row.source }}</span>
+        <button type="button" class="btn btn-light btn-sm history-toggle" aria-expanded="false">
+          Inputs
+        </button>
+      </div>
+    </div>
+
+    <div class="history-inputs" hidden>
+      <dl class="input-kv-grid">
+        {% for k, v in row.inputs.items() %}
+        <div>
+          <dt>{{ k }}</dt>
+          <dd>{{ v }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </div>
   </li>
   {% endfor %}
 </ul>
 
-<form method="post" action="{{ url_for('history_clear') }}"
-      onsubmit="return confirm('Delete all saved predictions?');">
-  <button type="submit" class="btn btn-light">Clear history</button>
+<button type="button" class="btn btn-danger-outline btn-sm" id="ask-clear-history">Clear history</button>
+<form method="post" action="{{ url_for('history_clear') }}" id="confirm-clear-box" class="confirm-box" hidden>
+  <span class="muted">Delete all saved predictions permanently?</span>
+  <button type="submit" class="btn btn-sm">Yes, delete all</button>
+  <button type="button" class="btn btn-light btn-sm" id="cancel-clear-history">Cancel</button>
 </form>
+
 <script id="chart-data" type="application/json">{{ {"page": "history", "stats": stats}|tojson }}</script>
 {% endif %}
 {% endblock %}

@@ -2,6 +2,8 @@
 
 Educational project only. Not a medical diagnostic tool.
 """
+import csv
+import io
 import json
 import logging
 import math
@@ -14,6 +16,7 @@ from flask import (Flask, jsonify, redirect, render_template, request,
                    send_file, url_for)
 
 import database
+from guidance import generate_guidance
 from insights import explain_prediction, health_tips
 from report import build_pdf
 
@@ -245,11 +248,107 @@ def predict_page():
         return render_template("error.html", code=500,
                                message="Prediction failed. Please try again."), 500
 
+    guidance = generate_guidance(values, result)
     save_history("web", values, result)
     factor_max = max((abs(f["effect"]) for f in factors), default=1) or 1
     return render_template("result.html", result=result, values=values,
-                           summary=summarise(values), factors=factors,
-                           factor_max=factor_max, tips=tips, disclaimer=DISCLAIMER)
+                           fields=FIELDS, summary=summarise(values),
+                           factors=factors, factor_max=factor_max,
+                           tips=tips, guidance=guidance,
+                           disclaimer=DISCLAIMER)
+
+
+@app.route("/predict/batch", methods=["POST"])
+def predict_batch():
+    upload = request.files.get("csv_file")
+    if not upload or not upload.filename:
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error="Please choose a CSV file to upload.",
+        ), 400
+
+    if not upload.filename.lower().endswith(".csv"):
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error="Only .csv files are supported.",
+        ), 400
+
+    try:
+        raw_text = upload.stream.read().decode("utf-8-sig", errors="replace")
+        reader = csv.DictReader(io.StringIO(raw_text))
+    except Exception:
+        app.logger.exception("Failed to read uploaded CSV")
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error="Could not read that CSV file.",
+        ), 400
+
+    if not reader.fieldnames:
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error="The CSV file appears to be empty or missing a header row.",
+        ), 400
+
+    normalized_headers = [h.strip() for h in reader.fieldnames if h]
+    missing_cols = [col for col in FEATURES if col not in normalized_headers]
+    if missing_cols:
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error=f"Missing required columns: {', '.join(missing_cols)}.",
+        ), 400
+
+    batch_rows = []
+    for idx, raw_row in enumerate(reader, start=2):
+        cleaned_row = {
+            (k.strip() if k else ""): (v.strip() if isinstance(v, str) else v)
+            for k, v in raw_row.items()
+        }
+        if all(not (cleaned_row.get(col) or "") for col in FEATURES):
+            continue
+
+        values, row_errors = validate_input(cleaned_row)
+        if row_errors:
+            first_msg = next(iter(row_errors.values()))
+            batch_rows.append({
+                "row_num": idx,
+                "valid": False,
+                "summary": f"Age {cleaned_row.get('age') or '?'}",
+                "error": first_msg,
+            })
+            continue
+
+        try:
+            pred = run_prediction(values)
+            batch_rows.append({
+                "row_num": idx,
+                "valid": True,
+                "summary": f"Age {values['age']:g}, {'Male' if values['sex'] == 1 else 'Female'}",
+                "percent": pred["percent"],
+                "risk": pred["risk"],
+                "label": pred["label"],
+                "csv_values": [values[col] for col in FEATURES],
+            })
+        except Exception:
+            app.logger.exception("Batch row prediction failed at line %s", idx)
+            batch_rows.append({
+                "row_num": idx,
+                "valid": False,
+                "summary": f"Age {values.get('age', '?')}",
+                "error": "Prediction failed for this row.",
+            })
+
+    if not batch_rows:
+        return render_template(
+            "predict.html", fields=FIELDS, form={}, errors={},
+            batch_error="No patient rows found in the CSV.",
+        ), 400
+
+    valid_count = sum(1 for r in batch_rows if r["valid"])
+    return render_template(
+        "predict.html", fields=FIELDS, form={}, errors={},
+        batch_rows=batch_rows, batch_valid_count=valid_count,
+        batch_features=FEATURES,
+    )
 
 
 @app.route("/report", methods=["POST"])
@@ -328,7 +427,9 @@ def api_predict():
         app.logger.exception("Prediction failed")
         return jsonify({"success": False, "error": "Prediction failed."}), 500
 
-    save_history("api", values, result)
+    if request.args.get("log", "1") != "0":
+        save_history("api", values, result)
+
     return jsonify({
         "success": True,
         "prediction": result["prediction"],

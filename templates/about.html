@@ -20,3 +20,29 @@
 <p class="note">Disclaimer: This project is for learning only. It is not a medical device
    and must not be used for diagnosis or treatment decisions.</p>
 {% endblock %}
+
+
+
+
+<section class="cvd-ticker-card" aria-label="Global cardiovascular mortality estimate">
+  <div class="cvd-ticker-top">
+    <div>
+      <span class="cvd-live-dot" aria-hidden="true"></span>
+      <span class="cvd-kicker">Global CVD Context (WHO Estimate)</span>
+    </div>
+    <div class="cvd-mode-switch" role="group" aria-label="Counter timeframe">
+      <button type="button" class="btn btn-light btn-sm active" data-cvd-mode="session">This session</button>
+      <button type="button" class="btn btn-light btn-sm" data-cvd-mode="today">Today (UTC)</button>
+    </div>
+  </div>
+
+  <div class="cvd-ticker-body">
+    <div class="cvd-count-wrap">
+      <span class="cvd-count" id="cvd-death-counter">0</span>
+      <span class="cvd-unit" id="cvd-counter-label">estimated global CVD deaths since you opened this page</span>
+    </div>
+    <p class="cvd-note">
+      Based on the WHO benchmark of ~17.9 million cardiovascular deaths annually (~1 every 1.76 seconds). Early screening helps identify modifiable risk factors sooner.
+    </p>
+  </div>
+</section>

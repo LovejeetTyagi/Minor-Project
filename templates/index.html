@@ -1,16 +1,101 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="hero">
-  <h1>Heart Disease Prediction System</h1>
-  <p>Enter 13 simple clinical details and a machine learning model trained on the
-     UCI Heart Disease dataset will estimate the likelihood of heart disease.</p>
-  <a class="btn" href="{{ url_for('predict_page') }}">Start Prediction</a>
+<section class="hero hero-cardio">
+  <div class="hero-copy">
+    <span class="hero-badge">UCI Heart Dataset &middot; ML Risk Estimator</span>
+    <h1>Heart Disease Prediction System</h1>
+    <p>Enter 13 clinical parameters and let a trained machine learning model estimate
+       cardiovascular risk alongside factor breakdowns and guidance.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('predict_page') }}">Start Prediction</a>
+      <a class="btn btn-light" href="{{ url_for('models_page') }}">Compare Models</a>
+    </div>
+
+    <div class="bpm-switcher" role="group" aria-label="Simulate heart rate pace">
+      <span class="bpm-label">Pace:</span>
+      <button type="button" class="bpm-chip is-active" data-bpm="68">68 BPM</button>
+      <button type="button" class="bpm-chip" data-bpm="112">112 BPM</button>
+      <button type="button" class="bpm-chip" data-bpm="152">152 BPM</button>
+    </div>
+  </div>
+
+  <div class="cardio-stage" aria-hidden="true" style="--beat-duration: 0.88s; --ecg-duration: 2.2s;">
+    <div class="heart-pulse-wrap">
+      <div class="heart-halo"></div>
+      <svg class="heart-svg" viewBox="0 0 120 110" width="116" height="106">
+        <defs>
+          <linearGradient id="heartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ff5c8a" />
+            <stop offset="100%" stop-color="#c92a5d" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M60 98 C60 98 12 65 12 33 C12 17 24 6 39 6 C49 6 56 12 60 19 C64 12 71 6 81 6 C96 6 108 17 108 33 C108 65 60 98 60 98 Z"
+          fill="url(#heartGrad)"
+        />
+      </svg>
+    </div>
+
+    <div class="ecg-monitor">
+      <div class="ecg-meta">
+        <span class="ecg-dot"></span>
+        <span>LEAD II &middot; LIVE TRACE</span>
+        <span class="ecg-bpm" id="hero-bpm-readout">68 BPM</span>
+      </div>
+      <svg class="ecg-svg" viewBox="0 0 400 90" preserveAspectRatio="none">
+        <line class="ecg-grid" x1="0" y1="22" x2="400" y2="22" />
+        <line class="ecg-grid" x1="0" y1="45" x2="400" y2="45" />
+        <line class="ecg-grid" x1="0" y1="68" x2="400" y2="68" />
+        <path
+          class="ecg-track"
+          d="M0,45 L42,45 L52,41 L60,45 L74,45 L82,36 L88,54 L96,12 L104,78 L112,45 L145,45 L156,39 L166,45 L200,45 L242,45 L252,41 L260,45 L274,45 L282,36 L288,54 L296,12 L304,78 L312,45 L345,45 L356,39 L366,45 L400,45"
+        />
+        <path
+          class="ecg-beam"
+          d="M0,45 L42,45 L52,41 L60,45 L74,45 L82,36 L88,54 L96,12 L104,78 L112,45 L145,45 L156,39 L166,45 L200,45 L242,45 L252,41 L260,45 L274,45 L282,36 L288,54 L296,12 L304,78 L312,45 L345,45 L356,39 L366,45 L400,45"
+        />
+      </svg>
+    </div>
+  </div>
 </section>
 
 <section class="cards">
-  <div class="card"><h3>13 inputs</h3><p>Age, blood pressure, cholesterol, ECG results and more.</p></div>
-  <div class="card"><h3>ML powered</h3><p>Model chosen after comparing Logistic Regression, SVM, KNN and Random Forest.</p></div>
-  <div class="card"><h3>Instant result</h3><p>Get a probability score and a Low / Moderate / High risk label.</p></div>
+  <div class="card">
+    <h3>13 inputs</h3>
+    <p>Age, blood pressure, cholesterol, ECG results and more.</p>
+  </div>
+  <div class="card">
+    <h3>ML powered</h3>
+    <p>Model chosen after comparing Logistic Regression, SVM, KNN and Random Forest.</p>
+  </div>
+  <div class="card">
+    <h3>Instant result</h3>
+    <p>Get a probability score and a Low / Moderate / High risk label.</p>
+  </div>
 </section>
+
+<section class="cvd-ticker-card" aria-label="Global cardiovascular mortality estimate">
+  <div class="cvd-ticker-top">
+    <div>
+      <span class="cvd-live-dot" aria-hidden="true"></span>
+      <span class="cvd-kicker">Global CVD Context (WHO Estimate)</span>
+    </div>
+    <div class="cvd-mode-switch" role="group" aria-label="Counter timeframe">
+      <button type="button" class="btn btn-light btn-sm active" data-cvd-mode="session">This session</button>
+      <button type="button" class="btn btn-light btn-sm" data-cvd-mode="today">Today (UTC)</button>
+    </div>
+  </div>
+
+  <div class="cvd-ticker-body">
+    <div class="cvd-count-wrap">
+      <span class="cvd-count" id="cvd-death-counter">0</span>
+      <span class="cvd-unit" id="cvd-counter-label">estimated global CVD deaths since you opened this page</span>
+    </div>
+    <p class="cvd-note">
+      Based on the WHO benchmark of ~17.9 million cardiovascular deaths annually (~1 every 1.76 seconds). Early screening helps identify modifiable risk factors sooner.
+    </p>
+  </div>
+</section>
+
 <p class="note">This tool is for learning only and cannot replace a doctor.</p>
 {% endblock %}

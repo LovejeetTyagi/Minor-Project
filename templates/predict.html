@@ -1,35 +1,121 @@
 {% extends "base.html" %}
 {% block title %}Predict | Heart Disease Prediction{% endblock %}
 {% block content %}
-<h1>Patient Details</h1>
-<p class="muted">All fields are required.</p>
+<div class="page-header">
+  <h1>Patient Details</h1>
+  <p class="muted">Enter all 13 clinical parameters below. All fields are required.</p>
+</div>
+
+<div class="toolbar">
+  <div class="toolbar-group">
+    <span class="toolbar-label">Quick fill:</span>
+    <button type="button" class="btn btn-light btn-sm" data-preset="low">Lower-risk sample</button>
+    <button type="button" class="btn btn-light btn-sm" data-preset="high">Higher-risk sample</button>
+  </div>
+  <button type="button" class="btn btn-light btn-sm" id="clear-inputs-btn">Clear fields</button>
+</div>
 
 {% if errors %}
-<div class="alert">Please fix the highlighted fields and try again.</div>
+<div class="alert" role="alert">Please fix the highlighted fields and try again.</div>
 {% endif %}
 
-<form method="post" action="{{ url_for('predict_page') }}" class="form-grid" id="predict-form" novalidate>
-  {% for f in fields %}
-  <div class="field {% if errors.get(f.name) %}has-error{% endif %}">
-    <label for="{{ f.name }}">{{ f.label }}{% if f.unit %} <span class="unit">({{ f.unit }})</span>{% endif %}</label>
-    {% if f.type == "select" %}
-      <select id="{{ f.name }}" name="{{ f.name }}" required>
-        <option value="" disabled {% if form.get(f.name) in (none, '') %}selected{% endif %}>Select...</option>
-        {% for value, text in f.options %}
-        <option value="{{ value }}" {% if form.get(f.name) is not none and form.get(f.name)|string == value|string %}selected{% endif %}>{{ text }}</option>
-        {% endfor %}
-      </select>
-    {% else %}
-      <input id="{{ f.name }}" name="{{ f.name }}" type="number" required
-             min="{{ f.min }}" max="{{ f.max }}" step="{{ f.step }}"
-             placeholder="{{ f.placeholder }}" value="{{ form.get(f.name, '') }}">
-    {% endif %}
-    {% if errors.get(f.name) %}<small class="error">{{ errors[f.name] }}</small>{% endif %}
+<form method="post" action="{{ url_for('predict_page') }}" id="predict-form" novalidate>
+  <div class="form-section">
+    <h2 class="form-section-title" style="margin-top:0;">Clinical &amp; Diagnostic Inputs</h2>
+    <div class="form-grid">
+      {% for f in fields %}
+      <div class="field {% if errors.get(f.name) %}has-error{% endif %}">
+        <label for="{{ f.name }}">
+          <span>{{ f.label }}</span>
+          {% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}
+        </label>
+        {% if f.type == "select" %}
+          <select id="{{ f.name }}" name="{{ f.name }}" required>
+            <option value="" disabled {% if form.get(f.name) in (none, '') %}selected{% endif %}>Select...</option>
+            {% for value, text in f.options %}
+            <option value="{{ value }}" {% if form.get(f.name) is not none and form.get(f.name)|string == value|string %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input id="{{ f.name }}" name="{{ f.name }}" type="number" required
+                 min="{{ f.min }}" max="{{ f.max }}" step="{{ f.step }}"
+                 placeholder="{{ f.placeholder }}" value="{{ form.get(f.name, '') }}">
+          <small class="hint">Range: {{ f.min }} – {{ f.max }}</small>
+        {% endif %}
+        {% if errors.get(f.name) %}<small class="error">{{ errors[f.name] }}</small>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
   </div>
-  {% endfor %}
+
   <div class="actions">
-    <button type="submit" class="btn" id="submit-btn">Predict</button>
-    <button type="reset" class="btn btn-light">Reset</button>
+    <button type="submit" class="btn" id="submit-btn">Run Prediction</button>
+    <button type="reset" class="btn btn-light">Reset to initial</button>
   </div>
 </form>
+
+{% if batch_error %}
+<div class="alert" role="alert" style="margin-top:1.5rem;">{{ batch_error }}</div>
+{% endif %}
+
+<section class="form-section batch-section" id="batch-panel">
+  <div class="batch-head">
+    <div>
+      <h2 class="form-section-title" style="margin:0; border:0; padding:0;">Batch CSV Prediction</h2>
+      <p class="muted" style="margin:0.25rem 0 0; font-size:0.9rem;">
+        Upload a <code>.csv</code> file with columns matching the 13 features to score multiple rows at once.
+      </p>
+    </div>
+    <button type="button" class="btn btn-light btn-sm" id="download-sample-csv">Download sample CSV</button>
+  </div>
+
+  <form method="post" action="{{ url_for('predict_batch') }}" enctype="multipart/form-data" class="batch-upload-form">
+    <input type="file" name="csv_file" accept=".csv,text/csv" required aria-label="Choose CSV file">
+    <button type="submit" class="btn btn-sm">Score CSV</button>
+  </form>
+
+  {% if batch_rows %}
+  <div class="batch-results-meta">
+    <span>Scored <strong>{{ batch_valid_count }}</strong> of <strong>{{ batch_rows|length }}</strong> rows successfully.</span>
+    {% if batch_valid_count > 0 %}
+    <button type="button" class="btn btn-light btn-sm" id="export-batch-csv">Export results CSV</button>
+    {% endif %}
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table" id="batch-results-table" data-features='{{ batch_features|tojson }}'>
+      <thead>
+        <tr>
+          <th>Row</th>
+          <th>Summary</th>
+          <th>Risk</th>
+          <th>Score</th>
+          <th>Status / Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in batch_rows %}
+        <tr {% if r.valid %}data-valid="1" data-risk="{{ r.risk }}" data-percent="{{ r.percent }}" data-values='{{ r.csv_values|tojson }}'{% else %}data-valid="0"{% endif %}>
+          <td>#{{ r.row_num }}</td>
+          <td>{{ r.summary }}</td>
+          <td>
+            {% if r.valid %}
+            <span class="risk-badge small risk-{{ r.risk|lower }}-bg">{{ r.risk }}</span>
+            {% else %}
+            <span class="muted">&mdash;</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.valid %}<strong>{{ r.percent }}%</strong>{% else %}<span class="muted">&mdash;</span>{% endif %}
+          </td>
+          <td>
+            {% if r.valid %}{{ r.label }}{% else %}<span class="error" style="margin:0;">{{ r.error }}</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
 {% endblock %}
